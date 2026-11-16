@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>哈希颜色 · 文字调色盘</title>
+  <style>
+    /* 全局重置与柔光背景 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, #f5f0ff 0%, #e8e0f5 100%);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      padding: 1.5rem;
+    }
+
+    /* 卡片：柔和阴影 + 圆角，不再使用百分比圆角（防止变形） */
+    .card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      width: min(400px, 90vw);
+      border-radius: 2.5rem;
+      padding: 2.5rem 2rem 2rem;
+      box-shadow: 0 25px 40px -12px rgba(0, 0, 0, 0.25),
+                  0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+      transition: box-shadow 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.8rem;
+    }
+
+    /* 输入框：现代风格，去除默认样式 */
+    .input-group {
+      width: 100%;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #4a3f6b;
+      margin-bottom: 0.5rem;
+      padding-left: 0.5rem;
+      opacity: 0.8;
+    }
+
+    #name {
+      width: 100%;
+      padding: 1rem 1.25rem;
+      font-size: 1.25rem;
+      font-weight: 400;
+      color: #1e1a2b;
+      background: #ffffff;
+      border: 1.5px solid #ddd6f0;
+      border-radius: 3rem;
+      outline: none;
+      transition: border-color 0.25s, box-shadow 0.25s;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02);
+      font-family: inherit;
+    }
+
+    #name:focus {
+      border-color: #aa8fd6;
+      box-shadow: 0 0 0 4px rgba(170, 143, 214, 0.2), 0 8px 18px -6px rgba(0, 0, 0, 0.1);
+    }
+
+    #name::placeholder {
+      color: #b7aacc;
+      font-weight: 300;
+      font-size: 1rem;
+    }
+
+    /* 圆形色块：有光晕和阴影，尺寸适中 */
+    .color {
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      background-color: #1e1a2b;
+      transition: background-color 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 18px 30px -10px rgba(0, 0, 0, 0.3),
+                  0 0 0 4px rgba(255, 255, 255, 0.7) inset,
+                  0 0 0 1px rgba(0, 0, 0, 0.05);
+      margin: 0.5rem 0 0.25rem;
+      will-change: background-color;
+    }
+
+    /* 用于显示色值小提示（可选装饰） */
+    .color-hint {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: #746a8a;
+      letter-spacing: 0.3px;
+      background: rgba(240, 235, 250, 0.7);
+      padding: 0.4rem 1rem;
+      border-radius: 2rem;
+      transition: opacity 0.2s;
+      min-height: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 让卡片里的元素垂直间距更舒服 */
+    .card > * {
+      flex-shrink: 0;
+    }
+
+    /* 触摸/点击时的小反馈 */
+    #name:active {
+      transform: scale(0.995);
+    }
+
+    /* 移除 center 标签带来的默认居中，但保留卡片居中 */
+    .center-wrapper {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+
+    /* 辅助：让色块和提示文字整体居中 */
+    .color-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="input-group">
+      <label for="name">输入文字</label>
+      <input id="name" type="text" placeholder="例如：hello 世界" value="Hello 颜色" autofocus>
+    </div>
+
+    <div class="color-section">
+      <div class="color" id="colorshow"></div>
+      <div class="color-hint" id="colorHint">hsl(270, 70%, 50%)</div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      // ---------- 修正后的哈希函数 ----------
+      // 使用标准的 djb2 变体，并保证雪崩效果良好、结果均匀
+      function hashString(s) {
+        // 取初始值 5381 (经典 djb2)
+        let h = 5381;
+        // 遍历每个字符（注意原代码 for (let i=0; i++<s.length;) 有缺陷，i++ 放条件里会少算第一个字符）
+        // 改为标准循环
+        for (let i = 0; i < s.length; i++) {
+          // 经典 djb2: (h * 33) ^ charCode  或者 (h << 5) + h + charCode
+          // 使用位运算并保持32位整数
+          h = ((h << 5) + h) + s.charCodeAt(i); // 等价于 h * 33 + charCode
+          // 转为32位整数（避免溢出到浮点数丢失精度）
+          h = h | 0;
+        }
+        // 返回无符号32位整数
+        return h >>> 0;
+      }
+
+      // 获取DOM元素
+      const inputEl = document.getElementById('name');
+      const colorEl = document.getElementById('colorshow');
+      const hintEl = document.getElementById('colorHint');
+
+      // 根据字符串更新色块和提示
+      function updateColorFromInput() {
+        const text = inputEl.value;
+        // 即使为空字符串也生成一个颜色，此时哈希基于空串，给个默认值(空串哈希值)
+        // 空串: 5381 经过循环不变，5381 >>> 0 = 5381 -> hue = 5381 % 360 = 341
+        // 可以正常显示，符合预期
+        const hashValue = hashString(text);
+        const hue = hashValue % 360;
+
+        // 使用饱和度70%，明度55% 让颜色更鲜亮柔和 (原50%稍暗)
+        const saturation = 70;
+        const lightness = 55;
+        const color = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+
+        // 更新背景色
+        colorEl.style.backgroundColor = color;
+
+        // 更新提示文字，显示hsl值 (取整)
+        hintEl.textContent = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+      }
+
+      // 监听输入事件
+      inputEl.addEventListener('input', updateColorFromInput);
+
+      // 初始化：页面加载时根据初始值显示颜色
+      // 如果input有初始值"Hello 颜色"则显示对应颜色；若没有可改为调用
+      window.addEventListener('DOMContentLoaded', () => {
+        // 如果输入框为空，给个默认字符串让颜色好看？但也可以直接根据空串计算
+        // 不过初始value是"Hello 颜色"，已经不为空，直接调用
+        updateColorFromInput();
+      });
+
+      // 万一脚本在DOMContentLoaded之前执行完（其实不会），直接调用一次
+      updateColorFromInput();
+    })();
+  </script>
+</body>
+</html>
