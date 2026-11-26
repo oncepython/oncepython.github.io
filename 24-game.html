@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>24 — Game &amp; Solver</title>
+<style>
+:root{
+  --g0:#ffffff;  --g25:#fafafa; --g50:#f4f4f4; --g75:#eeeeee;
+  --g100:#e9e9e9; --g150:#e1e1e1; --g200:#d3d3d3; --g300:#bebebe;
+  --g400:#9c9c9c; --g500:#777777; --g600:#565656; --g700:#3a3a3a;
+  --g800:#232323; --g900:#101010; --g1000:#000000;
+
+  --r-lg:22px; --r-md:16px; --r-sm:11px;
+  --ease:cubic-bezier(.2,.75,.3,1);
+  --shadow-card:0 1px 1px rgba(0,0,0,.03), 0 14px 36px rgba(0,0,0,.07);
+  --shadow-pill:0 1px 2px rgba(0,0,0,.10);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{height:100%}
+body{
+  margin:0;
+  min-height:100dvh;
+  display:flex;
+  background:var(--g50);
+  color:var(--g900);
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,
+    "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+  padding:24px 16px;
+}
+button{font:inherit;color:inherit;border:none;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+
+/* ---------- card ---------- */
+.app{
+  width:100%;max-width:520px;margin:auto;
+  background:var(--g0);
+  border:1px solid var(--g150);
+  border-radius:var(--r-lg);
+  box-shadow:var(--shadow-card);
+  padding:18px 20px 14px;
+  display:flex;flex-direction:column;
+  gap:0;
+}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px 16px}
+.brand{display:flex;align-items:baseline;gap:9px;min-width:0}
+.logo{font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.tag{
+  font-size:10.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--g400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.lang{position:relative;flex:0 0 auto}
+.lang select{
+  -webkit-appearance:none;appearance:none;
+  background:var(--g0);color:var(--g700);
+  border:1px solid var(--g200);border-radius:999px;
+  font-size:12.5px;font-weight:500;
+  padding:7px 28px 7px 13px;cursor:pointer;
+  transition:border-color .16s,background .16s;
+}
+.lang select:hover{background:var(--g25);border-color:var(--g300)}
+.lang select:focus{outline:none;border-color:var(--g900);box-shadow:0 0 0 3px var(--g100)}
+.lang::after{
+  content:"";position:absolute;right:12px;top:50%;width:6px;height:6px;
+  border-right:1.5px solid var(--g500);border-bottom:1.5px solid var(--g500);
+  transform:translateY(-72%) rotate(45deg);pointer-events:none;
+}
+
+/* ---------- board ---------- */
+.board{display:flex;gap:10px;align-items:stretch}
+.tiles{flex:1 1 auto;display:flex;gap:8px;justify-content:center;min-width:0}
+.tile{
+  position:relative;flex:1 1 0;max-width:80px;aspect-ratio:4/5;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--g25);
+  border:1.5px solid var(--g200);
+  border-radius:var(--r-md);
+  font-size:clamp(21px,6.6vw,31px);
+  font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;
+  color:var(--g900);
+  user-select:none;cursor:pointer;
+  transition:background .16s var(--ease),border-color .16s var(--ease),
+             box-shadow .16s var(--ease),color .16s var(--ease),transform .12s var(--ease);
+}
+.tile:active{transform:scale(.97)}
+.tile.empty{color:var(--g300);background:var(--g0)}
+.tile.active{border-color:var(--g900);background:var(--g0);box-shadow:0 0 0 3px var(--g100)}
+.tile.sel{border-color:var(--g900);background:var(--g0);box-shadow:0 0 0 3px var(--g100)}
+.tile.win{background:var(--g900);border-color:var(--g900);color:var(--g0);box-shadow:0 0 0 3px var(--g150)}
+.tile .val{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.tile .val.frac{font-size:.66em;font-weight:700;letter-spacing:-.01em}
+.tile .clear{
+  position:absolute;top:3px;right:3px;
+  width:20px;height:20px;border-radius:50%;
+  display:grid;place-items:center;
+  font-size:13px;line-height:1;color:var(--g400);
+  opacity:0;transition:opacity .15s,background .15s,color .15s;
+}
+.tile:hover .clear,.tile.active .clear{opacity:1}
+.tile .clear:hover{background:var(--g100);color:var(--g900)}
+@media (hover:none){.tile .clear{opacity:1;color:var(--g300)}}
+
+.solve-btn{
+  flex:0 0 auto;width:clamp(64px,18vw,84px);
+  background:var(--g900);color:var(--g0);
+  border-radius:var(--r-md);
+  font-size:clamp(12.5px,3.4vw,14.5px);font-weight:600;letter-spacing:.01em;
+  display:grid;place-items:center;
+  transition:background .16s,transform .12s var(--ease),opacity .16s;
+}
+.solve-btn:hover{background:var(--g800)}
+.solve-btn:active{transform:scale(.98)}
+.solve-btn:disabled{background:var(--g200);color:var(--g400)}
+
+/* ---------- status ---------- */
+.status-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;margin:9px 2px 8px}
+.status{
+  margin:0;font-size:12px;line-height:1.35;color:var(--g500);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  transition:color .18s;
+}
+.status.strong{color:var(--g900);font-weight:600}
+.status.bad{color:var(--g900);font-weight:600}
+.hist{display:flex;gap:6px;flex:0 0 auto}
+.hist button{
+  width:32px;height:30px;border-radius:9px;
+  border:1px solid var(--g200);background:var(--g0);color:var(--g700);
+  font-size:14px;line-height:1;display:grid;place-items:center;
+  transition:background .14s,border-color .14s,color .14s,opacity .14s;
+}
+.hist button:hover:not(:disabled){background:var(--g50);border-color:var(--g300)}
+.hist button:disabled{color:var(--g300);border-color:var(--g150);background:var(--g0)}
+.hist.hide{visibility:hidden}
+
+/* ---------- keypad ---------- */
+.keypad{display:grid;gap:8px}
+.keypad.numbers{grid-template-columns:repeat(4,1fr)}
+.keypad.ops{grid-template-columns:repeat(2,1fr)}
+.key{
+  height:clamp(42px,10vw,50px);
+  border-radius:var(--r-md);
+  border:1px solid var(--g200);
+  background:var(--g0);
+  color:var(--g900);
+  font-size:clamp(15px,4.4vw,18px);
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+  display:grid;place-items:center;
+  transition:background .13s,border-color .13s,transform .1s var(--ease),color .13s;
+}
+.key:hover{background:var(--g50)}
+.key:active{transform:scale(.975);background:var(--g100)}
+.key.op{font-size:clamp(19px,5.4vw,23px);font-weight:400}
+.key.clear-key{
+  grid-column:span 3;
+  background:var(--g50);border-color:var(--g150);color:var(--g600);
+  font-size:clamp(12px,3.2vw,13.5px);font-weight:500;
+}
+.key.clear-key:hover{background:var(--g100)}
+.key.clear-key:active{background:var(--g200)}
+.key.op.on{background:var(--g900);border-color:var(--g900);color:var(--g0)}
+.key.confirm{
+  grid-column:span 2;
+  background:var(--g900);border-color:var(--g900);color:var(--g0);
+  font-size:clamp(13px,3.6vw,15px);font-weight:600;letter-spacing:.02em;
+}
+.key.confirm:hover{background:var(--g800)}
+.key.confirm:disabled{background:var(--g100);border-color:var(--g150);color:var(--g400)}
+
+/* ---------- output ---------- */
+.output{
+  margin-top:14px;
+  height:clamp(136px,23vh,200px);
+  display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid var(--g150);border-radius:var(--r-md);
+  background:var(--g25);
+}
+.out-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 13px;border-bottom:1px solid var(--g150);
+  font-size:10.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--g500);flex:0 0 auto;
+}
+.out-count{letter-spacing:0;text-transform:none;font-size:11px;font-weight:600;color:var(--g400);font-variant-numeric:tabular-nums}
+.out-body{
+  flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding:6px 6px 8px;
+  scrollbar-width:thin;scrollbar-color:var(--g300) transparent;
+}
+.out-body::-webkit-scrollbar{width:8px}
+.out-body::-webkit-scrollbar-thumb{background:var(--g300);border-radius:99px;border:2px solid var(--g25)}
+.out-body::-webkit-scrollbar-track{background:transparent}
+.sol{
+  display:flex;align-items:baseline;gap:9px;
+  padding:7px 9px;border-radius:9px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:13px;line-height:1.45;color:var(--g800);
+  word-break:break-word;
+}
+.sol:hover{background:var(--g100)}
+.sol .expr{flex:1 1 auto;min-width:0}
+.sol .idx{flex:0 0 auto;min-width:16px;text-align:right;color:var(--g400);font-size:11px;font-variant-numeric:tabular-nums}
+.sol .eq{flex:0 0 auto;color:var(--g400);font-size:11.5px}
+.out-empty{
+  height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;padding:18px;text-align:center;
+  font-size:12.5px;line-height:1.5;color:var(--g400);
+}
+
+/* ---------- footer ---------- */
+.foot{padding:16px 0 2px;margin-top:auto}
+.seg{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;
+  background:var(--g100);border-radius:999px;padding:3px;
+  max-width:300px;margin:0 auto;
+}
+.seg-thumb{
+  position:absolute;top:3px;left:3px;
+  width:calc(50% - 3px);height:calc(100% - 6px);
+  background:var(--g0);border-radius:999px;box-shadow:var(--shadow-pill);
+  transition:transform .3s var(--ease);
+}
+.seg[data-mode="play"] .seg-thumb{transform:translateX(100%)}
+.seg-btn{
+  position:relative;z-index:1;
+  padding:9px 0;border-radius:999px;
+  font-size:13px;font-weight:500;color:var(--g500);
+  transition:color .2s;
+}
+.seg-btn[aria-selected="true"]{color:var(--g900);font-weight:600}
+
+/* ---------- motion ---------- */
+@keyframes pop{from{transform:scale(.85);opacity:.35}to{transform:scale(1);opacity:1}}
+.tile.pop{animation:pop .24s var(--ease)}
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
+.shake{animation:shake .45s ease-in-out}
+
+/* ---------- responsive ---------- */
+@media (max-width:430px){
+  body{padding:0;background:var(--g0)}
+  .app{
+    max-width:none;margin:0;min-height:100dvh;
+    border:none;border-radius:0;box-shadow:none;
+    padding:14px 15px 10px;
+  }
+  .tile{max-width:72px;border-radius:14px}
+  .board{gap:8px}
+  .keypad{gap:7px}
+  .tile .clear{width:18px;height:18px}
+  .foot{padding:12px 0 2px}
+  .lang select{font-size:16px;padding:6px 28px 6px 12px}
+}
+@media (max-width:360px){
+  .tile{max-width:62px}
+  .tag{display:none}
+}
+@media (max-height:660px){
+  .output{height:clamp(120px,22vh,180px)}
+  .key{height:clamp(42px,10vw,50px)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <span class="logo">24</span>
+      <span class="tag" data-i18n="tagline">Game &amp; Solver</span>
+    </div>
+    <div class="lang">
+      <select id="langSel" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh">简体中文</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section class="board">
+      <div class="tiles" id="tiles"></div>
+      <button class="solve-btn" id="solveBtn" type="button" data-i18n="solve">Solve</button>
+    </section>
+
+    <div class="status-row">
+      <p class="status" id="status"></p>
+      <div class="hist" id="hist">
+        <button type="button" id="undoBtn" aria-label="Undo" title="Undo">&#8630;</button>
+        <button type="button" id="redoBtn" aria-label="Redo" title="Redo">&#8631;</button>
+      </div>
+    </div>
+
+    <section class="keypad numbers" id="keypad" aria-label="Keypad"></section>
+
+    <section class="output">
+      <div class="out-head">
+        <span data-i18n="solutions">Solutions</span>
+        <span class="out-count" id="outCount"></span>
+      </div>
+      <div class="out-body" id="outBody"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="seg" id="seg" data-mode="solve" role="tablist">
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button type="button" class="seg-btn" data-mode="solve" role="tab" aria-selected="true" data-i18n="solve">Solve</button>
+      <button type="button" class="seg-btn" data-mode="play" role="tab" aria-selected="false" data-i18n="play">Play</button>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s) { return document.querySelector(s); };
+
+  /* ============================================================
+     1. exact rationals
+     ============================================================ */
+  function gcd(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    while (b) { var t = a % b; a = b; b = t; }
+    return a || 1;
+  }
+  function F(n, d) {
+    if (d < 0) { n = -n; d = -d; }
+    var g = gcd(n, d);
+    return { n: n / g, d: d / g };
+  }
+  function fAdd(a, b) { return F(a.n * b.d + b.n * a.d, a.d * b.d); }
+  function fSub(a, b) { return F(a.n * b.d - b.n * a.d, a.d * b.d); }
+  function fMul(a, b) { return F(a.n * b.n, a.d * b.d); }
+  function fDiv(a, b) { return b.n === 0 ? null : F(a.n * b.d, a.d * b.n); }
+  function fmt(f) { return f.d === 1 ? String(f.n) : f.n + '/' + f.d; }
+  function is24(f) { return f.n === 24 * f.d; }
+
+  function applyF(op, a, b) {
+    if (op === 'add') return fAdd(a, b);
+    if (op === 'sub') return fSub(a, b);
+    if (op === 'mul') return fMul(a, b);
+    return fDiv(a, b);
+  }
+
+  /* ============================================================
+     2. solver — every distinct expression that makes 24
+     ============================================================ */
+  var SYM  = { add: '+', sub: '−', mul: '×', div: '÷' };
+  var PREC = { add: 1, sub: 1, mul: 2, div: 2 };
+
+  function isOne(f) { return f.n === f.d; }
+  function isZero(f) { return f.n === 0; }
+
+  // Drop neutral operands bottom-up (×1, 1×, ÷1, +0, 0+, −0) before printing,
+  // so 1×2×3×4, 2×3÷1×4 and 2×3×4 collapse onto one key.
+  function simp(n) {
+    if (n.v !== undefined) return n;
+    var l = simp(n.l), r = simp(n.r), op = n.op;
+    if (op === 'mul') { if (isOne(l.f)) return r; if (isOne(r.f)) return l; }
+    else if (op === 'div') { if (isOne(r.f)) return l; }
+    else if (op === 'add') { if (isZero(l.f)) return r; if (isZero(r.f)) return l; }
+    else if (op === 'sub') { if (isZero(r.f)) return l; }
+    return { op: op, l: l, r: r, f: n.f };
+  }
+
+  // Canonical text: associative chains are flattened, commutative operands are
+  // sorted, and any child of lower precedence is parenthesised.
+  function canon(node) {
+    if (node.v !== undefined) return { s: String(node.v), p: 3 };
+    var op = node.op, p = PREC[op], sym = SYM[op];
+
+    if (op === 'add' || op === 'mul') {
+      var terms = [];
+      (function collect(n) {
+        if (n.op === op) { collect(n.l); collect(n.r); }
+        else terms.push(n);
+      })(node);
+      var cs = terms.map(canon);
+      if (cs.length === 1) return cs[0];
+      cs.sort(function (a, b) { return a.s < b.s ? -1 : a.s > b.s ? 1 : 0; });
+      var parts = cs.map(function (c) {
+        return (op === 'mul' && c.p < 2) ? '(' + c.s + ')' : c.s;
+      });
+      return { s: parts.join(sym), p: p };
+    }
+
+    var L = canon(node.l), R = canon(node.r);
+    var ls = L.p < p ? '(' + L.s + ')' : L.s;
+    var rs = R.p <= p ? '(' + R.s + ')' : R.s;
+    return { s: ls + sym + rs, p: p };
+  }
+
+  // Returns one readable expression per distinct solution.
+  function solveAll(nums) {
+    var best = Object.create(null);   // canonical key -> { s, w }
+
+    function offer(key, text) {
+      var w = (text.match(/[0-9]+/g) || []).length;   // numbers still shown in the text
+      var cur = best[key];
+      if (!cur || w > cur.w ||
+          (w === cur.w && (text.length < cur.s.length ||
+           (text.length === cur.s.length && text < cur.s)))) {
+        best[key] = { s: text, w: w };
+      }
+    }
+
+    var start = nums.map(function (v) { return { f: F(v, 1), node: { v: v, f: F(v, 1) } }; });
+
+    function rec(list) {
+      if (list.length === 1) {
+        if (is24(list[0].f)) offer(canon(simp(list[0].node)).s, canon(list[0].node).s);
+        return;
+      }
+      for (var i = 0; i < list.length; i++) {
+        for (var j = i + 1; j < list.length; j++) {
+          var A = list[i], B = list[j], rest = [];
+          for (var k = 0; k < list.length; k++) {
+            if (k !== i && k !== j) rest.push(list[k]);
+          }
+          step('add', A, B, rest);
+          step('mul', A, B, rest);
+          step('sub', A, B, rest); step('sub', B, A, rest);
+          step('div', A, B, rest); step('div', B, A, rest);
+        }
+      }
+    }
+
+    function step(op, X, Y, rest) {
+      var f = applyF(op, X.f, Y.f);
+      if (!f) return;
+      rec(rest.concat([{ f: f, node: { op: op, l: X.node, r: Y.node, f: f } }]));
+    }
+
+    rec(start);
+
+    return Object.keys(best).map(function (k) { return best[k].s; }).sort(function (a, b) {
+      return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+    });
+  }
+
+  /* ============================================================
+     3. i18n
+     ============================================================ */
+  var I18N = {
+    en: {
+      tagline: 'Game & Solver', solve: 'Solve', play: 'Play',
+      solutions: 'Solutions', confirm: 'Confirm', clear: 'Clear',
+      noSolutions: 'No solution for these four numbers.',
+      enterAll: 'Fill all four boxes first.',
+      hintSolve: 'Tap a box, then tap a number.',
+      hintReady: 'Ready — press Solve.',
+      pickNumber: 'Pick a number',
+      pickOperator: 'Pick an operator',
+      pickSecond: 'Pick a second number',
+      pickConfirm: 'Press Confirm',
+      won: 'That makes 24!',
+      wonNext: 'Confirm → next puzzle',
+      revealed: 'Answers shown',
+      lose: 'Not 24 — reset',
+      undo: 'Undo', redo: 'Redo',
+      countOne: '1 solution', countMany: '{n} solutions',
+      emptySolve: 'Enter four numbers, then press Solve to list every solution.',
+      emptyPlay: 'Press Solve to reveal the answers.'
+    },
+    zh: {
+      tagline: '游戏与求解器', solve: '求解', play: '游戏',
+      solutions: '解法', confirm: '确定', clear: '清除',
+      noSolutions: '这四个数无解。',
+      enterAll: '请先填满四个方格。',
+      hintSolve: '点选方格，再点数字。',
+      hintReady: '已就绪，按「求解」。',
+      pickNumber: '选择数字',
+      pickOperator: '选择运算符',
+      pickSecond: '选择第二个数字',
+      pickConfirm: '按「确定」',
+      won: '算出 24 了！',
+      wonNext: '按「确定」进入下一题',
+      revealed: '已显示全部解法',
+      lose: '不是 24，已重置',
+      undo: '撤销', redo: '重做',
+      countOne: '1 个解法', countMany: '{n} 个解法',
+      emptySolve: '输入四个数字后按「求解」，即可列出全部解法。',
+      emptyPlay: '按「求解」查看本题答案。'
+    }
+  };
+
+  var LANG = 'en';
+  function t(key, vars) {
+    var pack = I18N[LANG] || I18N.en;
+    var s = pack[key] !== undefined ? pack[key] : I18N.en[key];
+    if (s === undefined) s = key;
+    if (vars) {
+      Object.keys(vars).forEach(function (k) {
+        s = s.split('{' + k + '}').join(vars[k]);
+      });
+    }
+    return s;
+  }
+
+  /* ============================================================
+     4. state
+     ============================================================ */
+  var S = {
+    mode: 'solve',
+    solve: { tiles: ['', '', '', ''], active: 0, sols: null, msg: '' },
+    play: null
+  };
+
+  var uid = 0;
+
+  function makePlay(nums) {
+    return {
+      initial: nums.slice(),
+      tiles: nums.map(function (v, i) { return { id: 'p' + i, v: F(v, 1) }; }),
+      a: null, op: null, b: null,
+      past: [], future: [],
+      solved: false, msg: '', answered: false, sols: null, timer: null
+    };
+  }
+
+  function randomPuzzle() {
+    for (var i = 0; i < 600; i++) {
+      var nums = [], ok = true;
+      for (var k = 0; k < 4; k++) nums.push(1 + Math.floor(Math.random() * 13));
+      if (solveAll(nums).length) return nums;
+    }
+    return [3, 3, 8, 8];
+  }
+
+  function ensurePlay() {
+    if (!S.play) S.play = makePlay(randomPuzzle());
+  }
+
+  function clearTimer() {
+    if (S.play && S.play.timer) { clearTimeout(S.play.timer); S.play.timer = null; }
+  }
+
+  /* ============================================================
+     5. solve mode
+     ============================================================ */
+  function nextEmpty(from) {
+    var t = S.solve.tiles;
+    for (var k = 1; k <= 4; k++) {
+      var i = (from + k) % 4;
+      if (t[i] === '') return i;
+    }
+    return (from + 1) % 4;
+  }
+
+  function setTile(value) {
+    var st = S.solve;
+    var i = st.active < 0 ? 0 : st.active;
+    st.tiles[i] = String(value);
+    st.sols = null;
+    st.msg = '';
+    st.active = nextEmpty(i);
+    render();
+  }
+
+  function clearTile(i) {
+    S.solve.tiles[i] = '';
+    S.solve.sols = null;
+    S.solve.msg = '';
+    S.solve.active = i;
+    render();
+  }
+
+  function runSolve() {
+    var st = S.solve;
+    if (st.tiles.some(function (x) { return x === ''; })) {
+      st.sols = null;
+      st.msg = 'enterAll';
+      render();
+      shake($('#tiles'));
+      return;
+    }
+    st.sols = solveAll(st.tiles.map(Number));
+    st.msg = '';
+    st.active = -1;
+    render();
+    $('#outBody').scrollTop = 0;
+  }
+
+  /* ============================================================
+     6. play mode
+     ============================================================ */
+  function snapshot() {
+    var p = S.play;
+    return {
+      tiles: p.tiles.map(function (t2) { return { id: t2.id, v: { n: t2.v.n, d: t2.v.d } }; }),
+      a: p.a, op: p.op, b: p.b, solved: p.solved
+    };
+  }
+
+  function restore(sn) {
+    var p = S.play;
+    p.tiles = sn.tiles.map(function (t2) { return { id: t2.id, v: { n: t2.v.n, d: t2.v.d }, fresh: true }; });
+    p.a = sn.a; p.op = sn.op; p.b = sn.b; p.solved = sn.solved;
+    p.msg = '';
+  }
+
+  function resetPlay() {
+    var p = S.play;
+    p.tiles = p.initial.map(function (v, i) { return { id: 'p' + i, v: F(v, 1), fresh: true }; });
+    p.a = null; p.op = null; p.b = null;
+    p.past = []; p.future = []; p.solved = false;
+  }
+
+  function tapTile(id) {
+    var p = S.play;
+    if (p.solved || p.tiles.length < 2) return;
+    clearTimer();
+    p.msg = '';
+    if (p.a === null) {
+      p.a = id;
+    } else if (p.op === null) {
+      p.a = id;
+    } else if (id === p.a) {
+      p.b = null;
+    } else {
+      p.b = id;
+    }
+    render();
+  }
+
+  function tapOp(op) {
+    var p = S.play;
+    if (p.solved || p.a === null) return;
+    p.op = op;
+    p.msg = '';
+    render();
+  }
+
+  function doConfirm() {
+    var p = S.play;
+    if (p.solved) { nextPuzzle(); return; }
+    if (p.a === null || p.op === null || p.b === null) {
+      if (p.answered) nextPuzzle();
+      return;
+    }
+
+    var A = null, B = null;
+    for (var i = 0; i < p.tiles.length; i++) {
+      if (p.tiles[i].id === p.a) A = p.tiles[i];
+      if (p.tiles[i].id === p.b) B = p.tiles[i];
+    }
+    if (!A || !B || A === B) return;
+
+    var r = applyF(p.op, A.v, B.v);
+    if (!r) return;
+
+    p.past.push(snapshot());
+    if (p.past.length > 60) p.past.shift();
+    p.future = [];
+
+    var ia = p.tiles.indexOf(A), ib = p.tiles.indexOf(B);
+    var at = Math.min(ia, ib);
+    var rest = p.tiles.filter(function (t2) { return t2 !== A && t2 !== B; });
+    rest.splice(at, 0, { id: 'r' + (++uid), v: r, fresh: true });
+    p.tiles = rest;
+    p.a = null; p.op = null; p.b = null;
+    p.msg = '';
+
+    if (p.tiles.length === 1) {
+      if (is24(p.tiles[0].v)) {
+        p.solved = true;
+      } else {
+        p.msg = 'lose';
+        p.timer = setTimeout(function () {
+          p.timer = null;
+          resetPlay();
+          render();
+        }, 900);
+      }
+    }
+    render();
+  }
+
+  function undo() {
+    var p = S.play;
+    if (!p) return;
+    clearTimer();
+    if (!p.past.length) return;
+    p.future.push(snapshot());
+    restore(p.past.pop());
+    render();
+  }
+
+  function redo() {
+    var p = S.play;
+    if (!p) return;
+    clearTimer();
+    if (!p.future.length) return;
+    p.past.push(snapshot());
+    restore(p.future.pop());
+    render();
+  }
+
+  function nextPuzzle() {
+    clearTimer();
+    S.play = makePlay(randomPuzzle());
+    render();
+    $('#outBody').scrollTop = 0;
+  }
+
+  /* ============================================================
+     7. rendering
+     ============================================================ */
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function renderTiles() {
+    var wrap = $('#tiles');
+    wrap.innerHTML = '';
+
+    if (S.mode === 'solve') {
+      S.solve.tiles.forEach(function (val, i) {
+        var tile = el('div', 'tile');
+        if (i === S.solve.active) tile.classList.add('active');
+        if (val === '') tile.classList.add('empty');
+
+        var span = el('span', 'val', val === '' ? '–' : val);
+        tile.appendChild(span);
+
+        if (val !== '') {
+          var c = el('button', 'clear', '×');
+          c.type = 'button';
+          c.setAttribute('aria-label', 'Clear');
+          c.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            clearTile(i);
+          });
+          tile.appendChild(c);
+        }
+        tile.addEventListener('click', function () {
+          S.solve.active = i;
+          render();
+        });
+        wrap.appendChild(tile);
+      });
+      return;
+    }
+
+    var p = S.play;
+    p.tiles.forEach(function (t2) {
+      var frac = t2.v.d !== 1;
+      var tile = el('div', 'tile');
+      if (t2.id === p.a || t2.id === p.b) tile.classList.add('sel');
+      if (p.solved && p.tiles.length === 1) tile.classList.add('win');
+      if (t2.fresh) { tile.classList.add('pop'); t2.fresh = false; }
+      tile.appendChild(el('span', 'val' + (frac ? ' frac' : ''), fmt(t2.v)));
+      tile.addEventListener('click', function () { tapTile(t2.id); });
+      wrap.appendChild(tile);
+    });
+  }
+
+  function renderKeypad() {
+    var k = $('#keypad');
+    k.innerHTML = '';
+
+    if (S.mode === 'solve') {
+      k.className = 'keypad numbers';
+      for (var d = 1; d <= 13; d++) {
+        (function (digit) {
+          var b = el('button', 'key', String(digit));
+          b.type = 'button';
+          b.addEventListener('click', function () { setTile(digit); });
+          k.appendChild(b);
+        })(d);
+      }
+      var cl = el('button', 'key clear-key', t('clear'));
+      cl.type = 'button';
+      cl.addEventListener('click', function () {
+        clearTile(S.solve.active < 0 ? 0 : S.solve.active);
+      });
+      k.appendChild(cl);
+      return;
+    }
+
+    k.className = 'keypad ops';
+    ['add', 'sub', 'mul', 'div'].forEach(function (op) {
+      var b = el('button', 'key op' + (S.play.op === op ? ' on' : ''), SYM[op]);
+      b.type = 'button';
+      b.addEventListener('click', function () { tapOp(op); });
+      k.appendChild(b);
+    });
+
+    var p = S.play;
+    var ready = p.solved || p.answered || (p.a !== null && p.op !== null && p.b !== null);
+    var c = el('button', 'key confirm', t('confirm'));
+    c.type = 'button';
+    c.disabled = !ready;
+    c.addEventListener('click', doConfirm);
+    k.appendChild(c);
+  }
+
+  function renderStatus() {
+    var node = $('#status');
+    node.className = 'status';
+
+    if (S.mode === 'solve') {
+      var st = S.solve;
+      if (st.msg) {
+        node.textContent = t(st.msg);
+        node.classList.add('bad');
+      } else if (st.sols) {
+        if (st.sols.length) {
+          node.textContent = t(st.sols.length === 1 ? 'countOne' : 'countMany', { n: st.sols.length });
+          node.classList.add('strong');
+        } else {
+          node.textContent = '';
+        }
+      } else {
+        node.textContent = st.tiles.every(function (x) { return x !== ''; }) ? t('hintReady') : t('hintSolve');
+      }
+      return;
+    }
+
+    var p = S.play;
+    var txt;
+    if (p.solved) { txt = t('won') + ' · ' + t('wonNext'); node.classList.add('strong'); }
+    else if (p.msg === 'lose') { txt = t('lose'); node.classList.add('bad'); }
+    else if (p.answered && (p.a === null || p.op === null || p.b === null)) {
+      txt = t('revealed') + ' · ' + t('wonNext'); node.classList.add('strong');
+    }
+    else if (p.a === null) txt = t('pickNumber');
+    else if (p.op === null) txt = t('pickOperator');
+    else if (p.b === null) txt = t('pickSecond');
+    else txt = t('pickConfirm');
+    node.textContent = txt;
+  }
+
+  function renderHist() {
+    var box = $('#hist');
+    var u = $('#undoBtn'), r = $('#redoBtn');
+    if (S.mode !== 'play') {
+      box.classList.add('hide');
+      u.disabled = r.disabled = true;
+      return;
+    }
+    box.classList.remove('hide');
+    var p = S.play;
+    u.disabled = !p.past.length;
+    r.disabled = !p.future.length;
+    u.title = t('undo'); u.setAttribute('aria-label', t('undo'));
+    r.title = t('redo'); r.setAttribute('aria-label', t('redo'));
+  }
+
+  function renderOutput() {
+    var body = $('#outBody');
+    var count = $('#outCount');
+    body.innerHTML = '';
+    count.textContent = '';
+
+    var sols = S.mode === 'solve' ? S.solve.sols : (S.play.answered ? S.play.sols : null);
+
+    if (!sols) {
+      body.appendChild(el('div', 'out-empty', t(S.mode === 'solve' ? 'emptySolve' : 'emptyPlay')));
+      return;
+    }
+    if (!sols.length) {
+      body.appendChild(el('div', 'out-empty', t('noSolutions')));
+      return;
+    }
+
+    count.textContent = sols.length;
+    var frag = document.createDocumentFragment();
+    sols.forEach(function (s, i) {
+      var row = el('div', 'sol');
+      row.appendChild(el('span', 'idx', String(i + 1)));
+      row.appendChild(el('span', 'expr', s));
+      row.appendChild(el('span', 'eq', '= 24'));
+      frag.appendChild(row);
+    });
+    body.appendChild(frag);
+  }
+
+  function renderSeg() {
+    var seg = $('#seg');
+    seg.setAttribute('data-mode', S.mode);
+    Array.prototype.forEach.call(seg.querySelectorAll('.seg-btn'), function (b) {
+      b.setAttribute('aria-selected', b.dataset.mode === S.mode ? 'true' : 'false');
+    });
+  }
+
+  function render() {
+    renderTiles();
+    renderKeypad();
+    renderStatus();
+    renderHist();
+    renderOutput();
+    renderSeg();
+  }
+
+  function shake(node) {
+    if (!node) return;
+    node.classList.remove('shake');
+    void node.offsetWidth;
+    node.classList.add('shake');
+    setTimeout(function () { node.classList.remove('shake'); }, 500);
+  }
+
+  /* ============================================================
+     8. wiring
+     ============================================================ */
+  function applyStaticI18n() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (n) {
+      n.textContent = t(n.dataset.i18n);
+    });
+    document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+    $('#solveBtn').setAttribute('aria-label', t('solve'));
+  }
+
+  function setMode(mode) {
+    if (mode === S.mode) return;
+    clearTimer();
+    S.mode = mode;
+    if (mode === 'play') ensurePlay();
+    render();
+  }
+
+  function onSolve() {
+    if (S.mode === 'solve') {
+      runSolve();
+      return;
+    }
+    var p = S.play;
+    if (!p.sols) p.sols = solveAll(p.initial);
+    p.answered = true;
+    p.a = null; p.op = null; p.b = null;
+    render();
+    $('#outBody').scrollTop = 0;
+  }
+
+  function setLang(lang) {
+    LANG = I18N[lang] ? lang : 'en';
+    try { localStorage.setItem('g24.lang', LANG); } catch (e) {}
+    applyStaticI18n();
+    render();
+  }
+
+  function init() {
+    try {
+      var saved = localStorage.getItem('g24.lang');
+      if (saved && I18N[saved]) LANG = saved;
+    } catch (e) {}
+    $('#langSel').value = LANG;
+
+    $('#langSel').addEventListener('change', function (e) { setLang(e.target.value); });
+    $('#solveBtn').addEventListener('click', onSolve);
+    $('#undoBtn').addEventListener('click', undo);
+    $('#redoBtn').addEventListener('click', redo);
+
+    Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (b) {
+      b.addEventListener('click', function () { setMode(b.dataset.mode); });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.target && e.target.tagName === 'SELECT') return;
+      if (S.mode !== 'solve') return;
+
+      if (e.key >= '1' && e.key <= '9' && e.key.length === 1) {
+        setTile(Number(e.key));
+        e.preventDefault();
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        if (S.solve.active >= 0) clearTile(S.solve.active);
+        e.preventDefault();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        var d = e.key === 'ArrowRight' ? 1 : -1;
+        S.solve.active = ((S.solve.active + d) + 4) % 4;
+        render();
+        e.preventDefault();
+      } else if (e.key === 'Enter') {
+        runSolve();
+        e.preventDefault();
+      }
+    });
+
+    applyStaticI18n();
+    render();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
